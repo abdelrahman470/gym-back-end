@@ -25,9 +25,9 @@ app.use(cors())
 app.use(express.json())
 
 
-await mongoose.connect(process.env.DBURLLOCAL,{serverSelectionTimeoutMS:5000}).
+await mongoose.connect(process.env.DBURLAtlAS,{serverSelectionTimeoutMS:5000}).
 then(()=>{
-    console.log(`DB Connection ${process.env.DBURLLOCAL}`);
+    console.log(`DB Connection ${process.env.DBURLAtlAS}`);
 }).catch((error)=>{
     console.log(`Failed to connect DB`,error);
 })
