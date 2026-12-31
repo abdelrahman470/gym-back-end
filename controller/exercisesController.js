@@ -3,8 +3,21 @@ import exerciseModel from "../models/exercise.model.js";
 import { findPlan, findMyPlan, isOwner } from "./planController.js";
 import { AppError } from "../utils/common/middleware/errorHandling.js";
 import { PlanStatusEnum } from "../utils/common/enums/enum.js";
+import userModel from "../models/user.model.js";
 
-const editableFields = ["ExerciseName", "dayNumber", "video", "sets", "reps", "restTimeInSec"];
+const editableFields = [
+    "ExerciseName",
+    "dayNumber",
+    "video",
+    "sets",
+    "reps",
+    "restTimeInSec"
+];
+
+let pickExerciseFields = (body = {}) =>
+    Object.fromEntries(
+        Object.entries(body).filter(([key]) => editableFields.includes(key))
+    );
 
 let findExercise = async (id) => {
     if (!mongoose.isValidObjectId(id)) throw new AppError("invalid exercise id", 400);
@@ -18,10 +31,14 @@ let findExercise = async (id) => {
 let checkAccess = async (req, plan) => {
     if (isOwner(req, plan)) return;
 
-    let hasPlan = plan.status === PlanStatusEnum.published
-        && await mongoose.model("User").exists({ _id: req.userId, planId: plan._id });
+    let hasPlan = await userModel.exists({
+        _id: req.userId,
+        planId: plan._id
+    });
 
-    if (!hasPlan) throw new AppError("you do not have permission", 403);
+    if (!hasPlan) {
+        throw new AppError("you do not have permission", 403);
+    }
 };
 
 let checkDayAndOrder = async (exercise, plan) => {
@@ -41,15 +58,42 @@ let checkDayAndOrder = async (exercise, plan) => {
 
 let createExercise = async (req, res) => {
     let { planId } = req.body || {};
-    if (!planId) throw new AppError("planId is required", 400);
+
+    if (!planId) {
+        throw new AppError("planId is required", 400);
+    }
 
     let plan = await findMyPlan(planId, req);
-    let exercise = new exerciseModel(req.body);
+
+    let exercise = new exerciseModel({
+        ...pickExerciseFields(req.body),
+        planId: plan._id
+    });
+
+    let last = await exerciseModel
+        .findOne({
+            planId: plan._id,
+            dayNumber: exercise.dayNumber
+        })
+        .sort({ order: -1 });
+
+    exercise.order = last ? last.order + 1 : 1;
+
+    if (
+        exercise.dayNumber < 1 ||
+        exercise.dayNumber > plan.workoutDaysPerCycle
+    ) {
+        throw new AppError("invalid workout day", 400);
+    }
+
     await exercise.validate();
     await checkDayAndOrder(exercise, plan);
     await exercise.save();
 
-    res.status(201).json({ message: "exercise was added successfully", exercise });
+    return res.status(201).json({
+        message: "exercise was added successfully",
+        exercise
+    });
 };
 
 let getPlanExercises = async (req, res) => {
@@ -72,25 +116,44 @@ let getExerciseById = async (req, res) => {
 let editExercise = async (req, res) => {
     let exercise = await findExercise(req.params.id);
     let plan = await findMyPlan(exercise.planId, req);
+
+    let updates = pickExerciseFields(req.body);
+
+    if (Object.keys(updates).length === 0) {
+        throw new AppError("no valid fields provided", 400);
+    }
+
     let oldDay = exercise.dayNumber;
 
-    let body = req.body || {};
-    for (let field of editableFields) {
-        if (body[field] !== undefined) exercise.set(field, body[field]);
-    }
+    exercise.set(updates);
+
     await exercise.validate();
 
     if (exercise.dayNumber !== oldDay) {
         let last = await exerciseModel
-            .findOne({ planId: plan._id, dayNumber: exercise.dayNumber })
+            .findOne({
+                planId: plan._id,
+                dayNumber: exercise.dayNumber
+            })
             .sort({ order: -1 });
+
         exercise.order = last ? last.order + 1 : 1;
+    }
+
+    if (
+        exercise.dayNumber < 1 ||
+        exercise.dayNumber > plan.workoutDaysPerCycle
+    ) {
+        throw new AppError("invalid workout day", 400);
     }
 
     await checkDayAndOrder(exercise, plan);
     await exercise.save();
 
-    res.status(200).json({ message: "exercise was edited successfully", exercise });
+    return res.status(200).json({
+        message: "exercise was edited successfully",
+        exercise
+    });
 };
 
 let changeExerciseOrder = async (req, res) => {
@@ -106,6 +169,10 @@ let changeExerciseOrder = async (req, res) => {
         .find({ planId: exercise.planId, dayNumber: exercise.dayNumber, _id: { $ne: exercise._id } })
         .sort({ order: 1 });
 
+
+    if (order > others.length + 1) {
+        throw new AppError("invalid order position", 400);
+    }
     others.splice(order - 1, 0, exercise);
 
     await exerciseModel.bulkWrite(others.map((item, index) => ({
@@ -123,16 +190,22 @@ let deleteExercise = async (req, res) => {
     let exercise = await findExercise(req.params.id);
     let plan = await findMyPlan(exercise.planId, req);
 
-    if (plan.status === PlanStatusEnum.published && req.query.force !== "true") {
-        let clients = await mongoose.model("User").countDocuments({ planId: plan._id });
-        if (clients) {
-            throw new AppError(`${clients} client(s) are using this plan, add ?force=true to delete`, 409);
-        }
+    let clients = await userModel.countDocuments({
+        planId: plan._id
+    });
+
+    if (clients > 0) {
+        throw new AppError(
+            `${clients} client(s) are using this plan. Exercise cannot be deleted`,
+            409
+        );
     }
 
     await exercise.deleteOne();
 
-    res.status(200).json({ message: "exercise was deleted successfully", exercise });
+    return res.status(200).json({
+        message: "exercise was deleted successfully"
+    });
 };
 
 export {

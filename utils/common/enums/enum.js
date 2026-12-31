@@ -67,3 +67,9 @@ export const SubscriptionStatusEnum = {
 export const CurrencyEnum = {
   EGP: "EGP",
 }
+
+export const multer_enum = {
+    image : ["image/png","image/jpeg"],
+    audio : ["audio/mpeg"],
+    video : ["video/mp3","video/mp4"]
+}

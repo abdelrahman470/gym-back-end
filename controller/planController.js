@@ -3,8 +3,10 @@ import planModel from "../models/plan.model.js";
 import exerciseModel from "../models/exercise.model.js";
 import { AppError } from "../utils/common/middleware/errorHandling.js";
 import { PlanStatusEnum, roleEnum } from "../utils/common/enums/enum.js";
+import packageModel from "../models/package.model.js";
+import userModel from "../models/user.model.js";
 
-const allowedFields = ["PlanName", "description", "goal", "level", "durationInWeeks", "image"];
+const allowedFields = ["PlanName", "description", "goal", "level", "durationInWeeks", "image","workoutDaysPerCycle"];
 
 let pickFields = (body = {}) =>
     Object.fromEntries(Object.entries(body).filter(([key]) => allowedFields.includes(key)));
@@ -78,25 +80,59 @@ let editPlan = async (req, res) => {
     res.status(200).json({ message: "plan was edited successfully", plan });
 };
 
-let changePlanStatus = async (req, res) => {
-    let { status } = req.body || {};
-    if (!status) throw new AppError("status is required", 400);
-    if (!Object.values(PlanStatusEnum).includes(status)) throw new AppError("invalid status", 400);
 
+let publishPlan = async (req, res) => {
     let plan = await findMyPlan(req.params.id, req);
-    plan.status = status;
+
+    if (plan.status === PlanStatusEnum.published) {
+        throw new AppError("plan is already published", 400);
+    }
+
+    plan.status = PlanStatusEnum.published;
     await plan.save();
 
-    res.status(200).json({ message: "plan status was updated successfully", plan });
+    return res.status(200).json({
+        message: "plan was published successfully",
+        plan
+    });
 };
+
+
+let unpublishPlan = async (req, res) => {
+    let plan = await findMyPlan(req.params.id, req);
+
+    if (plan.status !== PlanStatusEnum.published) {
+        throw new AppError("plan is not published", 400);
+    }
+
+    let hasPackages = await packageModel.exists({
+        planId: plan._id
+    });
+
+    if (hasPackages) {
+        throw new AppError(
+            "plan is used in a package, remove it from the package first",
+            409
+        );
+    }
+
+    plan.status = PlanStatusEnum.draft;
+    await plan.save();
+
+    return res.status(200).json({
+        message: "plan was unpublished successfully",
+        plan
+    });
+};
+
 
 let deletePlan = async (req, res) => {
     let plan = await findMyPlan(req.params.id, req);
 
-    if (await mongoose.models.Package?.exists({ planId: plan._id })) {
+    if (await packageModel.exists({ planId: plan._id })) {
         throw new AppError("plan is used in a package, edit the package first", 409);
     }
-    if (await mongoose.model("User").exists({ planId: plan._id })) {
+    if (await userModel.exists({ planId: plan._id })) {
         throw new AppError("plan is assigned to clients, archive it instead", 409);
     }
 
@@ -107,7 +143,7 @@ let deletePlan = async (req, res) => {
 };
 
 let getMyPlan = async (req, res) => {
-    let user = await mongoose.model("User").findById(req.userId);
+    let user = await userModel.findById(req.userId);
     if (!user) throw new AppError("user not found", 404);
 
     let plan = user.get("planId") && await planModel.findOne({
@@ -122,7 +158,6 @@ let getMyPlan = async (req, res) => {
 };
 
 export {
-    createPlan, getAllPlans, getCoachPlans, getPlanById, editPlan,
-    changePlanStatus, deletePlan, getMyPlan,
-    findPlan, findMyPlan, isOwner
+    createPlan, getAllPlans, getCoachPlans, getPlanById, editPlan, deletePlan, getMyPlan,
+    findPlan, findMyPlan, isOwner,publishPlan,unpublishPlan
 };

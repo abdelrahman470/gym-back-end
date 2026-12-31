@@ -17,7 +17,7 @@ let planSchema = new Schema({
         min: [1, "durationInWeeks must be at least 1"]
     },
     image: {
-        url: String,
+        secure_url: String,
         public_id: String
     },
     coachId: {
@@ -33,6 +33,12 @@ let planSchema = new Schema({
             values: Object.values(PlanStatusEnum),
             message: "{VALUE} isn't included in list"
         }
+    },
+    workoutDaysPerCycle: {
+        type: Number,
+        required: true,
+        min: 1,
+        max: 7
     }
 },
     {
@@ -41,6 +47,6 @@ let planSchema = new Schema({
     }
 );
 
-let planModel = mongoose.model("Plan", planSchema)
+let planModel =mongoose.models.Plan || mongoose.model("Plan", planSchema)
 
 export default planModel;

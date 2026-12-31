@@ -11,12 +11,12 @@ const router = express.Router();
 const coachOnly = [authentication, authorization([roleEnum.coach])];
 
 
-router.post("/", coachOnly, createExercise);
-router.get("/plan/:planId", authentication, getPlanExercises);
+router.post("/", coachOnly, createExercise); //done
+router.get("/plan/:planId", authentication, getPlanExercises); //done
 
-router.get("/:id", authentication, getExerciseById);
-router.patch("/:id", coachOnly, editExercise);
-router.patch("/:id/order", coachOnly, changeExerciseOrder);
-router.delete("/:id", coachOnly, deleteExercise);
+router.get("/:id", authentication, getExerciseById); //done
+router.patch("/:id", coachOnly, editExercise); // done
+router.patch("/:id/order", coachOnly, changeExerciseOrder); //done
+router.delete("/:id", coachOnly, deleteExercise); //done
 
 export default router;

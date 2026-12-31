@@ -4,7 +4,9 @@ import { authorization } from "../utils/common/middleware/authorization.js";
 import { roleEnum } from "../utils/common/enums/enum.js";
 import {
     createPlan, getAllPlans, getCoachPlans, getPlanById, editPlan,
-    changePlanStatus, deletePlan, getMyPlan
+     deletePlan, getMyPlan,
+     publishPlan,
+     unpublishPlan
 } from "../controller/planController.js";
 
 const router = express.Router();
@@ -14,15 +16,16 @@ const optionalAuth = (req, res, next) =>
     req.headers.authorization ? authentication(req, res, next) : next();
 
 
-router.get("/", getAllPlans);
-router.post("/", coachOnly, createPlan);
+router.get("/", getAllPlans); //done
+router.post("/", coachOnly, createPlan); // done
 
-router.get("/me", authentication, authorization([roleEnum.client]), getMyPlan);
-router.get("/coach", coachOnly, getCoachPlans);
+router.get("/me", authentication, authorization([roleEnum.client]), getMyPlan); //done
+router.get("/coach", coachOnly, getCoachPlans); //done
 
-router.get("/:id", optionalAuth, getPlanById);
-router.patch("/:id", coachOnly, editPlan);
-router.patch("/:id/status", coachOnly, changePlanStatus);
-router.delete("/:id", coachOnly, deletePlan);
+router.get("/:id", optionalAuth, getPlanById); //done
+router.patch("/:id", coachOnly, editPlan);  
+router.patch("/:id/publish", coachOnly, publishPlan); //done
+router.patch("/:id/unpublish", coachOnly, unpublishPlan); //done
+router.delete("/:id", coachOnly, deletePlan); //done
 
 export default router;
